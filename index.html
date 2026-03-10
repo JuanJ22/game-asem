@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASM QUEST — Arquitectura de Computadoras</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green: #00ff88;
+    --green-dim: #00aa55;
+    --green-dark: #003322;
+    --amber: #ffaa00;
+    --red: #ff3355;
+    --cyan: #00ddff;
+    --bg: #020f08;
+    --bg2: #041a0e;
+    --bg3: #061f12;
+    --panel: #071a10;
+    --border: #00ff8833;
+    --border-bright: #00ff8866;
+    --text: #b0ffcc;
+    --text-dim: #447755;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: default;
+  }
+
+  /* Scanlines overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* CRT vignette */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.7) 100%);
+    pointer-events: none;
+    z-index: 9998;
+  }
+
+  /* Grid background */
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  /* ─── HEADER ─── */
+  header {
+    text-align: center;
+    padding: 30px 0 20px;
+    border-bottom: 1px solid var(--border-bright);
+    margin-bottom: 30px;
+    position: relative;
+  }
+
+  .logo {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(2rem, 6vw, 3.8rem);
+    font-weight: 900;
+    color: var(--green);
+    text-shadow:
+      0 0 20px var(--green),
+      0 0 60px var(--green-dim),
+      0 0 100px rgba(0,255,136,0.2);
+    letter-spacing: 6px;
+    animation: flicker 6s infinite;
+  }
+
+  .logo span { color: var(--amber); text-shadow: 0 0 20px var(--amber); }
+
+  .subtitle {
+    font-family: 'VT323', monospace;
+    font-size: 1.3rem;
+    color: var(--green-dim);
+    letter-spacing: 3px;
+    margin-top: 6px;
+  }
+
+  @keyframes flicker {
+    0%, 96%, 100% { opacity: 1; }
+    97% { opacity: 0.85; }
+    98% { opacity: 1; }
+    99% { opacity: 0.9; }
+  }
+
+  /* ─── HUD BAR ─── */
+  .hud {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 25px;
+  }
+
+  .hud-item {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hud-item::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  .hud-label {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .hud-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem;
+    color: var(--green);
+    text-shadow: 0 0 10px var(--green);
+  }
+
+  .hud-value.amber { color: var(--amber); text-shadow: 0 0 10px var(--amber); }
+  .hud-value.cyan { color: var(--cyan); text-shadow: 0 0 10px var(--cyan); }
+  .hud-value.red { color: var(--red); text-shadow: 0 0 10px var(--red); }
+
+  /* XP Bar */
+  .xp-bar-wrap {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+  }
+
+  .xp-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    margin-bottom: 5px;
+  }
+
+  .xp-bar-track {
+    height: 6px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .xp-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--green-dim), var(--green));
+    box-shadow: 0 0 10px var(--green);
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    width: 0%;
+  }
+
+  /* ─── PHASE: MISSION SELECT ─── */
+  #screen-map { display: block; }
+  #screen-game { display: none; }
+  #screen-result { display: none; }
+  #screen-finish { display: none; }
+
+  .section-title {
+    font-family: 'VT323', monospace;
+    font-size: 1.6rem;
+    color: var(--green-dim);
+    letter-spacing: 3px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-title::before {
+    content: '►';
+    color: var(--green);
+    animation: blink 1s infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  .missions-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 30px;
+  }
+
+  @media(max-width:600px) { .missions-grid { grid-template-columns: 1fr; } .hud { grid-template-columns: 1fr 1fr; } }
+
+  .mission-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 20px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.15s;
+    user-select: none;
+  }
+
+  .mission-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(0,255,136,0.05) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .mission-card:hover:not(.locked):not(.done) {
+    border-color: var(--green);
+    transform: translateY(-2px);
+    box-shadow: 0 0 20px rgba(0,255,136,0.15), inset 0 0 30px rgba(0,255,136,0.03);
+  }
+
+  .mission-card.locked {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .mission-card.done {
+    border-color: var(--green);
+    background: rgba(0,255,136,0.04);
+  }
+
+  .mission-card.prep { border-top: 3px solid var(--cyan); }
+  .mission-card.extra { border-top: 3px solid var(--amber); }
+
+  .card-tag {
+    font-size: 0.6rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    padding: 3px 8px;
+    display: inline-block;
+    border: 1px solid currentColor;
+  }
+
+  .tag-prep { color: var(--cyan); }
+  .tag-extra { color: var(--amber); }
+
+  .card-num {
+    font-family: 'Orbitron', monospace;
+    font-size: 2.5rem;
+    font-weight: 900;
+    color: rgba(0,255,136,0.12);
+    position: absolute;
+    right: 16px;
+    top: 12px;
+  }
+
+  .card-title {
+    font-family: 'VT323', monospace;
+    font-size: 1.25rem;
+    color: var(--green);
+    margin-bottom: 6px;
+    line-height: 1.2;
+  }
+
+  .card-desc {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+
+  .card-meta {
+    display: flex;
+    gap: 12px;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+  }
+
+  .card-xp { color: var(--amber); }
+
+  .lock-icon {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    font-size: 2rem;
+    opacity: 0.4;
+  }
+
+  .done-badge {
+    position: absolute;
+    bottom: 10px; right: 10px;
+    color: var(--green);
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    text-shadow: 0 0 8px var(--green);
+  }
+
+  /* ─── SCREEN: GAME ─── */
+  .game-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .game-mission-title {
+    font-family: 'VT323', monospace;
+    font-size: 1.5rem;
+    color: var(--green);
+  }
+
+  .btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 8px 18px;
+    border: 1px solid currentColor;
+    background: transparent;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .btn:hover::before { opacity: 0.08; }
+
+  .btn-green { color: var(--green); }
+  .btn-amber { color: var(--amber); }
+  .btn-red { color: var(--red); }
+  .btn-cyan { color: var(--cyan); }
+
+  /* Timer */
+  .timer-display {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.8rem;
+    color: var(--amber);
+    text-shadow: 0 0 15px var(--amber);
+    letter-spacing: 2px;
+    transition: color 0.3s, text-shadow 0.3s;
+  }
+
+  .timer-display.danger { color: var(--red); text-shadow: 0 0 15px var(--red); animation: pulse-red 0.5s infinite; }
+  @keyframes pulse-red { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+  /* Question panel */
+  .question-panel {
+    background: var(--panel);
+    border: 1px solid var(--border-bright);
+    padding: 24px;
+    margin-bottom: 20px;
+    position: relative;
+  }
+
+  .question-panel::before {
+    content: 'MISIÓN';
+    position: absolute;
+    top: -10px; left: 16px;
+    background: var(--panel);
+    padding: 0 8px;
+    font-size: 0.6rem;
+    letter-spacing: 3px;
+    color: var(--green-dim);
+  }
+
+  .q-progress {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    margin-bottom: 14px;
+  }
+
+  .q-text {
+    font-size: 1rem;
+    color: var(--text);
+    line-height: 1.7;
+    margin-bottom: 20px;
+  }
+
+  .q-text strong { color: var(--green); }
+
+  /* Code block */
+  .code-block {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--green-dim);
+    padding: 14px 16px;
+    margin: 12px 0;
+    font-size: 0.82rem;
+    color: #88ffbb;
+    line-height: 1.6;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .code-kw { color: var(--amber); }
+  .code-str { color: var(--cyan); }
+  .code-comment { color: #447755; }
+  .code-num { color: #ff88aa; }
+
+  /* Answers */
+  .answers-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  @media(max-width:500px) { .answers-grid { grid-template-columns: 1fr; } }
+
+  .answer-btn {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .answer-btn::before {
+    content: attr(data-letter);
+    color: var(--green-dim);
+    margin-right: 10px;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem;
+  }
+
+  .answer-btn:hover:not(:disabled) {
+    border-color: var(--green);
+    background: rgba(0,255,136,0.06);
+    color: var(--green);
+  }
+
+  .answer-btn.correct {
+    border-color: var(--green);
+    background: rgba(0,255,136,0.12);
+    color: var(--green);
+    box-shadow: 0 0 15px rgba(0,255,136,0.2);
+  }
+
+  .answer-btn.wrong {
+    border-color: var(--red);
+    background: rgba(255,51,85,0.1);
+    color: var(--red);
+  }
+
+  .answer-btn:disabled { cursor: not-allowed; }
+
+  /* Feedback */
+  .feedback-panel {
+    margin-top: 16px;
+    padding: 14px 18px;
+    border: 1px solid;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    display: none;
+  }
+
+  .feedback-panel.correct { border-color: var(--green); color: var(--green); background: rgba(0,255,136,0.05); }
+  .feedback-panel.wrong { border-color: var(--red); color: #ff8899; background: rgba(255,51,85,0.05); }
+
+  .feedback-title {
+    font-family: 'VT323', monospace;
+    font-size: 1.4rem;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Lives */
+  .lives-display {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+
+  .life { font-size: 1.1rem; transition: opacity 0.3s; }
+  .life.lost { opacity: 0.15; filter: grayscale(1); }
+
+  /* ─── RESULT SCREEN ─── */
+  .result-box {
+    background: var(--panel);
+    border: 1px solid var(--border-bright);
+    padding: 40px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .result-box::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0,255,136,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .result-title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(2rem,5vw,3rem);
+    font-weight: 900;
+    margin-bottom: 10px;
+  }
+
+  .result-title.win { color: var(--green); text-shadow: 0 0 30px var(--green); }
+  .result-title.fail { color: var(--red); text-shadow: 0 0 30px var(--red); }
+
+  .result-sub {
+    font-family: 'VT323', monospace;
+    font-size: 1.3rem;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    margin-bottom: 30px;
+  }
+
+  .result-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 30px;
+    max-width: 500px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .stat-box {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 16px;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--amber);
+    text-shadow: 0 0 10px var(--amber);
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    margin-top: 4px;
+  }
+
+  .star-row {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 24px;
+    font-size: 2rem;
+  }
+
+  .star { opacity: 0.2; transition: opacity 0.4s, transform 0.4s; }
+  .star.lit { opacity: 1; transform: scale(1.2); }
+
+  /* ─── FINISH SCREEN ─── */
+  .finish-box {
+    background: var(--panel);
+    border: 2px solid var(--green);
+    padding: 50px 40px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(0,255,136,0.15);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .finish-box::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(0,255,136,0.1) 0%, transparent 60%);
+    animation: breathe 3s ease-in-out infinite;
+  }
+
+  @keyframes breathe { 0%,100%{opacity:0.5} 50%{opacity:1} }
+
+  .finish-title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.8rem,5vw,3.5rem);
+    font-weight: 900;
+    color: var(--amber);
+    text-shadow: 0 0 40px var(--amber), 0 0 80px rgba(255,170,0,0.3);
+    margin-bottom: 12px;
+    animation: flicker 4s infinite;
+  }
+
+  .finish-sub {
+    font-family: 'VT323', monospace;
+    font-size: 1.5rem;
+    color: var(--green-dim);
+    letter-spacing: 3px;
+    margin-bottom: 30px;
+  }
+
+  .final-score {
+    font-family: 'Orbitron', monospace;
+    font-size: 4rem;
+    font-weight: 900;
+    color: var(--green);
+    text-shadow: 0 0 40px var(--green);
+    margin-bottom: 8px;
+  }
+
+  .final-label {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    margin-bottom: 30px;
+  }
+
+  .achievement-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 400px;
+    margin: 0 auto 30px;
+    text-align: left;
+  }
+
+  .achievement {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    background: var(--bg3);
+    opacity: 0;
+    transform: translateX(-20px);
+    transition: all 0.4s;
+  }
+
+  .achievement.show { opacity: 1; transform: none; }
+  .achievement .ach-icon { font-size: 1.2rem; }
+  .achievement .ach-text { color: var(--text); }
+
+  /* Particles (pure CSS) */
+  .particle {
+    position: fixed;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: var(--green);
+    pointer-events: none;
+    animation: float-up 3s ease-out forwards;
+    z-index: 100;
+  }
+
+  @keyframes float-up {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-150px) scale(0); }
+  }
+
+  /* Terminal cursor blink on inputs */
+  .terminal-line {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    margin-top: 8px;
+  }
+
+  .cursor { animation: blink 1s infinite; }
+
+  /* Next btn row */
+  .btn-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+  }
+
+  /* Skill chips */
+  .skill-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .chip {
+    font-size: 0.6rem;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    background: var(--bg3);
+  }
+
+  /* Difficulty meter */
+  .diff-meter {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+  }
+
+  .diff-bar {
+    width: 8px; height: 12px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+  }
+
+  .diff-bar.filled { background: var(--amber); box-shadow: 0 0 5px var(--amber); }
+
+  /* Toast notification */
+  .toast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: var(--panel);
+    border: 1px solid var(--green);
+    color: var(--green);
+    padding: 12px 20px;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+    z-index: 10000;
+    box-shadow: 0 0 20px rgba(0,255,136,0.2);
+    transform: translateX(200%);
+    transition: transform 0.3s cubic-bezier(0.22,1,0.36,1);
+  }
+
+  .toast.show { transform: none; }
+
+  /* Combo indicator */
+  .combo-flash {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%) scale(0);
+    font-family: 'Orbitron', monospace;
+    font-size: 3rem;
+    font-weight: 900;
+    color: var(--amber);
+    text-shadow: 0 0 40px var(--amber);
+    pointer-events: none;
+    z-index: 10001;
+    transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), opacity 0.5s;
+    opacity: 0;
+  }
+
+  .combo-flash.show {
+    transform: translate(-50%,-50%) scale(1);
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="toast" id="toast"></div>
+<div class="combo-flash" id="combo-flash"></div>
+
+<div class="container">
+
+  <!-- ─── HEADER ─── -->
+  <header>
+    <div class="logo">ASM<span>QUEST</span></div>
+    <div class="subtitle">▸ LENGUAJE DE MAQUINA — CONOCIMIENTOS ◂</div>
+  </header>
+
+  <!-- ─── HUD ─── -->
+  <div class="hud">
+    <div class="hud-item">
+      <div class="hud-label">▸ XP TOTAL</div>
+      <div class="hud-value amber" id="hud-xp">0</div>
+    </div>
+    <div class="hud-item">
+      <div class="hud-label">▸ NIVEL</div>
+      <div class="hud-value" id="hud-level">1</div>
+    </div>
+    <div class="hud-item">
+      <div class="hud-label">▸ MISIONES</div>
+      <div class="hud-value cyan" id="hud-missions">0/4</div>
+    </div>
+    <div class="hud-item">
+      <div class="hud-label">▸ RACHA</div>
+      <div class="hud-value red" id="hud-streak">0🔥</div>
+    </div>
+    <div class="xp-bar-wrap">
+      <div class="xp-bar-label">
+        <span>PROGRESO AL SIGUIENTE NIVEL</span>
+        <span id="xp-bar-text">0 / 100 XP</span>
+      </div>
+      <div class="xp-bar-track"><div class="xp-bar-fill" id="xp-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 1: MISSION MAP
+  ════════════════════════════════════════════════════════ -->
+  <div id="screen-map">
+    <div class="section-title">SELECCIONAR MISIÓN</div>
+
+    <div class="missions-grid">
+
+      <!-- Mission 0 -->
+      <div class="mission-card prep" data-mission="0" id="card-0" onclick="startMission(0)">
+        <div class="card-num">01</div>
+        <div><span class="card-tag tag-prep">PREPARATORIO</span></div>
+        <div class="card-title">Recorrer Cadenas con Direccionamiento Indirecto</div>
+        <div class="card-desc">Recorre una cadena carácter por carácter usando punteros en ensamblador.</div>
+        <div class="card-meta">
+          <span class="card-xp">+150 XP</span>
+          <span>3 preguntas</span>
+          <div class="diff-meter">
+            <div class="diff-bar filled"></div><div class="diff-bar filled"></div><div class="diff-bar"></div><div class="diff-bar"></div>
+          </div>
+        </div>
+        <div class="skill-chips">
+          <span class="chip">direccionamiento indirecto</span>
+          <span class="chip">WriteChar</span>
+          <span class="chip">ciclos</span>
+        </div>
+      </div>
+
+      <!-- Mission 1 -->
+      <div class="mission-card prep locked" data-mission="1" id="card-1" onclick="startMission(1)">
+        <div class="card-num">02</div>
+        <div><span class="card-tag tag-prep">PREPARATORIO</span></div>
+        <div class="card-title">Suma de Números Pares en Arreglo</div>
+        <div class="card-desc">Recorre un arreglo y acumula solo los valores pares usando punteros.</div>
+        <div class="card-meta">
+          <span class="card-xp">+150 XP</span>
+          <span>3 preguntas</span>
+          <div class="diff-meter">
+            <div class="diff-bar filled"></div><div class="diff-bar filled"></div><div class="diff-bar"></div><div class="diff-bar"></div>
+          </div>
+        </div>
+        <div class="skill-chips">
+          <span class="chip">arreglos</span>
+          <span class="chip">WriteInt</span>
+          <span class="chip">condiciones</span>
+        </div>
+        <div class="lock-icon">🔒</div>
+      </div>
+
+      <!-- Mission 2 -->
+      <div class="mission-card extra locked" data-mission="2" id="card-2" onclick="startMission(2)">
+        <div class="card-num">03</div>
+        <div><span class="card-tag tag-extra">ADICIONAL</span></div>
+        <div class="card-title">Producto Ponderado con IMUL</div>
+        <div class="card-desc">Multiplica cada elemento por su posición y acumula el resultado total.</div>
+        <div class="card-meta">
+          <span class="card-xp">+200 XP</span>
+          <span>3 preguntas</span>
+          <div class="diff-meter">
+            <div class="diff-bar filled"></div><div class="diff-bar filled"></div><div class="diff-bar filled"></div><div class="diff-bar"></div>
+          </div>
+        </div>
+        <div class="skill-chips">
+          <span class="chip">IMUL</span>
+          <span class="chip">índices</span>
+          <span class="chip">SDWORD</span>
+        </div>
+        <div class="lock-icon">🔒</div>
+      </div>
+
+      <!-- Mission 3 -->
+      <div class="mission-card extra locked" data-mission="3" id="card-3" onclick="startMission(3)">
+        <div class="card-num">04</div>
+        <div><span class="card-tag tag-extra">ADICIONAL</span></div>
+        <div class="card-title">Ecuación con IMUL, DIV y MOD</div>
+        <div class="card-desc">Evalúa una expresión matemática completa usando multiplicación, módulo y división.</div>
+        <div class="card-meta">
+          <span class="card-xp">+250 XP</span>
+          <span>3 preguntas</span>
+          <div class="diff-meter">
+            <div class="diff-bar filled"></div><div class="diff-bar filled"></div><div class="diff-bar filled"></div><div class="diff-bar filled"></div>
+          </div>
+        </div>
+        <div class="skill-chips">
+          <span class="chip">IMUL</span>
+          <span class="chip">DIV</span>
+          <span class="chip">EAX/EDX</span>
+        </div>
+        <div class="lock-icon">🔒</div>
+      </div>
+
+    </div>
+
+    <div class="terminal-line">> COMPLETA LAS MISIONES EN ORDEN PARA DESBLOQUEAR LAS SIGUIENTES<span class="cursor">_</span></div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 2: GAME
+  ════════════════════════════════════════════════════════ -->
+  <div id="screen-game">
+    <div class="game-header">
+      <div>
+        <div class="game-mission-title" id="game-title">MISIÓN 01</div>
+        <div class="terminal-line" id="game-subtitle">RECORRIDO DE CADENAS</div>
+      </div>
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+        <div class="lives-display" id="lives-display"></div>
+        <div class="timer-display" id="timer-display">02:00</div>
+        <button class="btn btn-red" onclick="abortMission()">✕ ABORTAR</button>
+      </div>
+    </div>
+
+    <div class="question-panel">
+      <div class="q-progress" id="q-progress">PREGUNTA 1 DE 3</div>
+      <div class="q-text" id="q-text"></div>
+      <div class="answers-grid" id="answers-grid"></div>
+      <div class="feedback-panel" id="feedback-panel">
+        <div class="feedback-title" id="feedback-title"></div>
+        <div id="feedback-body"></div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-green" id="btn-next" style="display:none" onclick="nextQuestion()">SIGUIENTE PREGUNTA ▸</button>
+    </div>
+
+    <div class="terminal-line" id="game-terminal">> SELECCIONA LA RESPUESTA CORRECTA<span class="cursor">_</span></div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 3: MISSION RESULT
+  ════════════════════════════════════════════════════════ -->
+  <div id="screen-result">
+    <div class="result-box">
+      <div class="result-title" id="result-title">MISIÓN COMPLETADA</div>
+      <div class="result-sub" id="result-sub">EXCELENTE TRABAJO, PROGRAMADOR</div>
+      <div class="star-row" id="star-row">
+        <div class="star" id="star-1">⭐</div>
+        <div class="star" id="star-2">⭐</div>
+        <div class="star" id="star-3">⭐</div>
+      </div>
+      <div class="result-stats">
+        <div class="stat-box">
+          <div class="stat-val" id="stat-correct">0</div>
+          <div class="stat-label">CORRECTAS</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="stat-time">0s</div>
+          <div class="stat-label">TIEMPO</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="stat-xp">+0</div>
+          <div class="stat-label">XP GANADOS</div>
+        </div>
+      </div>
+      <div class="btn-row" style="justify-content:center;gap:16px">
+        <button class="btn btn-red" onclick="showMap()">◂ MAPA</button>
+        <button class="btn btn-green" id="btn-continue" onclick="continueNext()">SIGUIENTE MISIÓN ▸</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 4: FINISH
+  ════════════════════════════════════════════════════════ -->
+  <div id="screen-finish">
+    <div class="finish-box">
+      <div class="finish-title">🏆 TODAS LAS MISIONES COMPLETADAS</div>
+      <div class="finish-sub">HAS DOMINADO EL ENSAMBLADOR</div>
+      <div class="final-score" id="final-score">0</div>
+      <div class="final-label">PUNTOS XP TOTALES</div>
+      <div class="achievement-list" id="achievement-list"></div>
+      <button class="btn btn-amber" onclick="resetGame()" style="font-size:0.9rem;padding:12px 30px">
+        ↺ JUGAR DE NUEVO
+      </button>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// GAME DATA
+// ═══════════════════════════════════════════════════════════════
+const MISSIONS = [
+  {
+    id: 0,
+    title: "MISIÓN 01",
+    subtitle: "RECORRIDO DE CADENAS CON DIR. INDIRECTO",
+    xpBase: 150,
+    questions: [
+      {
+        text: `<strong>ENUNCIADO:</strong> Desarrolla un programa en ensamblador que recorra la siguiente cadena usando <strong>direccionamiento indirecto</strong> y muestre cada carácter con <code>WriteChar</code>.<br><br>
+<div class="code-block"><span class="code-kw">mensaje</span> <span class="code-str">BYTE</span> <span class="code-str">"Arquitectura de Computadoras"</span>,<span class="code-num">0</span></div>
+¿Qué registro es el más adecuado para usarse como <strong>puntero</strong> al inicio de la cadena?`,
+        answers: ["ESI o EDI — registros de índice de propósito general", "EAX — registro acumulador", "ESP — registro de puntero de pila", "EBP — puntero de base del marco de pila"],
+        correct: 0,
+        feedback: "✔ ESI y EDI son los registros de índice ideales para recorrer cadenas. Se usan con instrucciones de cadena o simplemente como punteros con [ESI] para acceso indirecto.",
+        wrongFeedback: "✘ Ese registro no es el indicado. ESP apunta a la pila, EBP al marco de pila actual. EAX es el acumulador pero no es convencional como puntero de cadena."
+      },
+      {
+        text: `<strong>SALIDA ESPERADA:</strong>
+<div class="code-block">Arquitectura de Computadoras</div>
+El bucle de recorrido debe detenerse cuando encuentra el <strong>carácter null (0)</strong>. ¿Cuál es la comparación correcta en el ciclo?`,
+        answers: [
+          "CMP BYTE PTR [ESI], 0  →  JE fin_ciclo",
+          "CMP ESI, 0  →  JE fin_ciclo",
+          "CMP AL, 255  →  JGE fin_ciclo",
+          "TEST ESI, ESI  →  JZ fin_ciclo"
+        ],
+        correct: 0,
+        feedback: "✔ Debes comparar el BYTE apuntado por [ESI] contra el valor 0. Si son iguales (JE), es el terminador null y el ciclo finaliza.",
+        wrongFeedback: "✘ Incorrecto. ESI contiene una dirección, no el carácter. Debes desreferenciar con [ESI] para obtener el valor del carácter actual."
+      },
+      {
+        text: `Para avanzar al siguiente carácter dentro del ciclo usando <strong>direccionamiento indirecto</strong>, ¿cuál instrucción es correcta después de procesar el carácter en [ESI]?`,
+        answers: [
+          "INC ESI",
+          "ADD ESI, 4",
+          "MOV ESI, [ESI+1]",
+          "PUSH ESI"
+        ],
+        correct: 0,
+        feedback: "✔ INC ESI avanza el puntero en 1 byte, que es exactamente el tamaño de un BYTE (carácter). Así el próximo [ESI] apunta al siguiente carácter.",
+        wrongFeedback: "✘ ADD ESI, 4 saltaría 4 bytes (un DWORD). MOV ESI, [ESI+1] sobreescribiría ESI con datos de la cadena, no con una dirección válida."
+      }
+    ]
+  },
+  {
+    id: 1,
+    title: "MISIÓN 02",
+    subtitle: "SUMA DE NÚMEROS PARES EN ARREGLO",
+    xpBase: 150,
+    questions: [
+      {
+        text: `<strong>ENUNCIADO:</strong> Dado el arreglo:
+<div class="code-block"><span class="code-kw">numeros</span> <span class="code-str">WORD</span> <span class="code-num">10</span>,<span class="code-num">25</span>,<span class="code-num">8</span>,<span class="code-num">7</span>,<span class="code-num">12</span>,<span class="code-num">5</span>,<span class="code-num">4</span>,<span class="code-num">20</span></div>
+¿Cuál instrucción verifica si un número cargado en AX es <strong>par o impar</strong>?`,
+        answers: [
+          "AND AX, 1  →  JNZ impar  (bit menos significativo)",
+          "DIV AX, 2  →  CMP AX, 0",
+          "MOD AX, 2  →  JE par",
+          "SHR AX, 1  →  JC impar  (acarreo al desplazar)"
+        ],
+        correct: 0,
+        feedback: "✔ AND AX, 1 aísla el bit menos significativo. Si el resultado es 0 (JZ), el número es par. Si es 1 (JNZ), es impar. Es la forma más eficiente en ensamblador.",
+        wrongFeedback: "✘ DIV y MOD no son instrucciones directas de x86. SHR también funciona técnicamente, pero AND AX, 1 es el método canónico para detectar paridad en ensamblador."
+      },
+      {
+        text: `<strong>EJEMPLO DE CÁLCULO:</strong>
+<div class="code-block">10 + 8 + 12 + 4 + 20 = <span class="code-num">54</span></div>
+Al recorrer el arreglo de tipo <strong>WORD</strong> con un puntero, ¿cuánto debe avanzar el puntero en cada iteración?`,
+        answers: [
+          "2 bytes — porque WORD ocupa 2 bytes",
+          "1 byte — igual que un carácter",
+          "4 bytes — como un DWORD",
+          "8 bytes — para alineación de 64 bits"
+        ],
+        correct: 0,
+        feedback: "✔ Un WORD ocupa 2 bytes en x86. Por eso el puntero avanza con ADD ESI, 2 en cada iteración para pasar al siguiente elemento del arreglo.",
+        wrongFeedback: "✘ BYTE = 1 byte, WORD = 2 bytes, DWORD = 4 bytes, QWORD = 8 bytes. Avanzar el puntero incorrecto causaría leer datos a mitad de un elemento."
+      },
+      {
+        text: `<strong>SALIDA ESPERADA:</strong>
+<div class="code-block">La suma de los numeros pares es: <span class="code-num">54</span></div>
+¿Cuál procedimiento de <strong>Irvine32</strong> usarías para mostrar el número 54?`,
+        answers: [
+          "WriteInt — muestra un entero con signo en EAX",
+          "WriteChar — muestra un carácter ASCII",
+          "WriteString — muestra una cadena de texto",
+          "WriteDec — muestra un entero sin signo en EAX"
+        ],
+        correct: 0,
+        feedback: "✔ WriteInt toma el valor de EAX y lo imprime como entero con signo. Para mostrar la suma, coloca el resultado en EAX antes de llamar a WriteInt.",
+        wrongFeedback: "✘ WriteChar muestra solo un carácter, WriteString requiere una cadena terminada en null. WriteDec también funcionaría para positivos, pero WriteInt es el estándar para valores calculados."
+      }
+    ]
+  },
+  {
+    id: 2,
+    title: "MISIÓN 03",
+    subtitle: "PRODUCTO PONDERADO CON IMUL",
+    xpBase: 200,
+    questions: [
+      {
+        text: `<strong>ENUNCIADO:</strong> Dado el arreglo:
+<div class="code-block"><span class="code-kw">valores</span> <span class="code-str">SDWORD</span> <span class="code-num">4</span>, <span class="code-num">3</span>, <span class="code-num">7</span>, <span class="code-num">2</span>, <span class="code-num">6</span></div>
+La fórmula es:
+<div class="code-block">Resultado = (A1×1) + (A2×2) + (A3×3) + (A4×4) + (A5×5)</div>
+¿Qué instrucción <strong>IMUL</strong> multiplica EAX por el valor en EBX de forma correcta para enteros con signo?`,
+        answers: [
+          "IMUL EAX, EBX",
+          "MUL EAX, EBX",
+          "IMUL EBX",
+          "SMUL EAX, EBX"
+        ],
+        correct: 0,
+        feedback: "✔ IMUL EAX, EBX es la forma de dos operandos: multiplica EAX por EBX y guarda el resultado en EAX. Es ideal para enteros con signo (SDWORD). MUL es para sin signo y SMUL no existe.",
+        wrongFeedback: "✘ IMUL EBX (un operando) multiplica EAX × EBX pero guarda el resultado extendido en EDX:EAX. IMUL EAX, EBX es la forma más limpia y directa para este caso."
+      },
+      {
+        text: `<strong>EJEMPLO DE CÁLCULO:</strong>
+<div class="code-block">(4×1) + (3×2) + (7×3) + (2×4) + (6×5)
+= 4 + 6 + 21 + 8 + 30 = <span class="code-num">69</span></div>
+¿Cómo rastreas la posición (1, 2, 3...) para multiplicar en cada iteración?`,
+        answers: [
+          "Un contador en ECX o EBX que se incrementa con INC al final del ciclo",
+          "El desplazamiento automático de ESI lo calcula solo",
+          "Usar la instrucción LOOP que incrementa el índice",
+          "Un registro separado no es necesario — IMUL lo calcula con ESI"
+        ],
+        correct: 0,
+        feedback: "✔ Necesitas un registro contador separado (como ECX inicializado en 1) que incrementes con INC ECX al final de cada iteración. ESI avanza en bytes, no en posición lógica.",
+        wrongFeedback: "✘ ESI guarda la dirección de memoria, no la posición (1,2,3...). LOOP decrementa ECX; si lo usas como índice, deberías usar una variable separada. Se necesita un registro contador explícito."
+      },
+      {
+        text: `<strong>SALIDA ESPERADA:</strong>
+<div class="code-block">El resultado ponderado es: <span class="code-num">69</span></div>
+Si los valores son de tipo <strong>SDWORD</strong>, ¿cuántos bytes avanza el puntero ESI en cada iteración?`,
+        answers: [
+          "4 bytes — SDWORD es un entero de 32 bits con signo",
+          "2 bytes — equivale a SWORD",
+          "1 byte — como un SBYTE",
+          "8 bytes — doble palabra extendida"
+        ],
+        correct: 0,
+        feedback: "✔ SDWORD (Signed Double Word) = 4 bytes = 32 bits. El puntero avanza con ADD ESI, 4 para llegar al siguiente elemento del arreglo.",
+        wrongFeedback: "✘ Recuerda: BYTE=1, WORD=2, DWORD/SDWORD=4, QWORD=8 bytes. Usar el tamaño incorrecto causaría leer datos incorrectos del arreglo."
+      }
+    ]
+  },
+  {
+    id: 3,
+    title: "MISIÓN 04",
+    subtitle: "ECUACIÓN CON IMUL, DIV Y MOD",
+    xpBase: 250,
+    questions: [
+      {
+        text: `<strong>ENUNCIADO:</strong> Calcula:
+<div class="code-block">resultado = ((var1 × 4) + (var2 × 3)) / (var3 % var4)
+
+var1=<span class="code-num">12</span>, var2=<span class="code-num">8</span>, var3=<span class="code-num">25</span>, var4=<span class="code-num">6</span></div>
+Para calcular <strong>var3 % var4</strong> (25 mod 6), ¿qué instrucción usas y en qué registro queda el residuo?`,
+        answers: [
+          "DIV var4 — el residuo queda en EDX",
+          "MOD var4 — el residuo queda en EAX",
+          "IDIV var4 — el residuo queda en EAX",
+          "DIV var4 — el residuo queda en EBX"
+        ],
+        correct: 0,
+        feedback: "✔ DIV divide EDX:EAX entre el operando. El cociente queda en EAX y el RESIDUO en EDX. Para 25 % 6: carga EDX=0, EAX=25, DIV var4 → EAX=4 (cociente), EDX=1 (residuo = módulo).",
+        wrongFeedback: "✘ MOD no existe como instrucción x86. Con DIV o IDIV, el residuo SIEMPRE queda en EDX (no en EAX ni EBX). Olvidar limpiar EDX antes de DIV es un error común."
+      },
+      {
+        text: `<strong>PASOS DEL CÁLCULO:</strong>
+<div class="code-block">12 × 4 = <span class="code-num">48</span>
+ 8 × 3 = <span class="code-num">24</span>
+48 + 24 = <span class="code-num">72</span>
+25 % 6  = <span class="code-num">1</span>
+72 ÷ 1  = <span class="code-num">72</span></div>
+Antes de ejecutar <strong>DIV var4</strong> para calcular el módulo, ¿qué es OBLIGATORIO hacer con EDX?`,
+        answers: [
+          "MOV EDX, 0 — limpiar EDX para evitar división incorrecta",
+          "PUSH EDX — guardar EDX en la pila",
+          "INC EDX — preparar el dividendo extendido",
+          "Nada — EDX se limpia automáticamente con DIV"
+        ],
+        correct: 0,
+        feedback: "✔ CRÍTICO: DIV interpreta EDX:EAX como el dividendo de 64 bits. Si EDX tiene basura, el resultado será incorrecto o causará excepción. Siempre MOV EDX, 0 antes de DIV con operandos de 32 bits.",
+        wrongFeedback: "✘ DIV NO limpia EDX automáticamente. EDX contiene la parte alta del dividendo. Con basura en EDX el resultado es incorrecto. Este es uno de los errores más frecuentes en ensamblador."
+      },
+      {
+        text: `<strong>RESULTADO FINAL: 72</strong>
+<div class="code-block"><span class="code-comment">; Secuencia correcta completa:</span>
+IMUL EAX, var1, <span class="code-num">4</span>   <span class="code-comment">; EAX = 48</span>
+IMUL EBX, var2, <span class="code-num">3</span>   <span class="code-comment">; EBX = 24</span>
+ADD EAX, EBX          <span class="code-comment">; EAX = 72</span>
+<span class="code-comment">; Guarda EAX antes del módulo</span>
+MOV EDI, EAX          <span class="code-comment">; EDI = 72</span>
+MOV EAX, var3         <span class="code-comment">; EAX = 25</span>
+MOV EDX, <span class="code-num">0</span>
+DIV var4              <span class="code-comment">; EDX = 25%6 = 1</span>
+<span class="code-comment">; División final</span>
+MOV EAX, EDI          <span class="code-comment">; EAX = 72</span>
+MOV EDX, <span class="code-num">0</span>
+DIV ???</div>
+¿Qué valor debe ir en <strong>DIV ???</strong> para la división final (72 ÷ residuo)?`,
+        answers: [
+          "DIV EDX — divide 72 entre el residuo almacenado en EDX",
+          "DIV var4 — divide por var4 directamente",
+          "DIV EBX — porque EBX guardaba var2",
+          "DIV EDI — porque EDI guardaba la suma 72"
+        ],
+        correct: 0,
+        feedback: "✔ Después del módulo, EDX contiene el residuo (1). Entonces DIV EDX divide EAX (72) entre EDX (1), dando resultado = 72. ¡Debes asegurarte de limpiar EDX antes de esta segunda DIV también!",
+        wrongFeedback: "✘ El residuo del módulo quedó en EDX. Debes dividir por ese valor. DIV var4 dividiría por 6 (incorrecto). EDI guarda la suma intermedia, no el divisor final."
+      }
+    ]
+  }
+];
+
+// ═══════════════════════════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════════════════════════
+let state = {
+  xp: 0,
+  level: 1,
+  streak: 0,
+  missionsCompleted: [],
+  currentMission: null,
+  currentQuestion: 0,
+  lives: 3,
+  correct: 0,
+  timerInterval: null,
+  timeLeft: 120,
+  answered: false,
+  missionXpEarned: 0,
+  missionStartTime: 0
+};
+
+const XP_PER_LEVEL = 200;
+
+// ═══════════════════════════════════════════════════════════════
+// SCREENS
+// ═══════════════════════════════════════════════════════════════
+function show(id) {
+  ['screen-map','screen-game','screen-result','screen-finish']
+    .forEach(s => document.getElementById(s).style.display = 'none');
+  document.getElementById(id).style.display = 'block';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HUD UPDATE
+// ═══════════════════════════════════════════════════════════════
+function updateHUD() {
+  document.getElementById('hud-xp').textContent = state.xp;
+  document.getElementById('hud-level').textContent = state.level;
+  document.getElementById('hud-missions').textContent = `${state.missionsCompleted.length}/4`;
+  document.getElementById('hud-streak').textContent = `${state.streak}🔥`;
+
+  const xpInLevel = state.xp % XP_PER_LEVEL;
+  const pct = (xpInLevel / XP_PER_LEVEL) * 100;
+  document.getElementById('xp-bar-fill').style.width = pct + '%';
+  document.getElementById('xp-bar-text').textContent = `${xpInLevel} / ${XP_PER_LEVEL} XP`;
+}
+
+function gainXP(amount) {
+  state.xp += amount;
+  const newLevel = Math.floor(state.xp / XP_PER_LEVEL) + 1;
+  if (newLevel > state.level) {
+    state.level = newLevel;
+    showToast(`⬆ NIVEL ${state.level} ALCANZADO!`);
+  }
+  updateHUD();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MISSION MAP
+// ═══════════════════════════════════════════════════════════════
+function showMap() {
+  updateCardStates();
+  show('screen-map');
+}
+
+function updateCardStates() {
+  MISSIONS.forEach((m, i) => {
+    const card = document.getElementById(`card-${i}`);
+    const isDone = state.missionsCompleted.includes(i);
+    const isLocked = i > 0 && !state.missionsCompleted.includes(i - 1);
+
+    card.classList.remove('locked', 'done');
+    const lockEl = card.querySelector('.lock-icon');
+    const doneEl = card.querySelector('.done-badge');
+    if (lockEl) lockEl.remove();
+    if (doneEl) doneEl.remove();
+
+    if (isDone) {
+      card.classList.add('done');
+      card.insertAdjacentHTML('beforeend', '<div class="done-badge">✔ COMPLETADA</div>');
+    } else if (isLocked) {
+      card.classList.add('locked');
+      card.insertAdjacentHTML('beforeend', '<div class="lock-icon">🔒</div>');
+    }
+  });
+}
+
+function startMission(id) {
+  const card = document.getElementById(`card-${id}`);
+  if (card.classList.contains('locked')) {
+    showToast('🔒 COMPLETA LA MISIÓN ANTERIOR PRIMERO');
+    return;
+  }
+
+  state.currentMission = id;
+  state.currentQuestion = 0;
+  state.lives = 3;
+  state.correct = 0;
+  state.answered = false;
+  state.missionXpEarned = 0;
+  state.missionStartTime = Date.now();
+  state.timeLeft = 120;
+
+  const m = MISSIONS[id];
+  document.getElementById('game-title').textContent = m.title;
+  document.getElementById('game-subtitle').textContent = m.subtitle;
+
+  show('screen-game');
+  renderLives();
+  startTimer();
+  renderQuestion();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TIMER
+// ═══════════════════════════════════════════════════════════════
+function startTimer() {
+  clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    state.timeLeft--;
+    const min = Math.floor(state.timeLeft / 60).toString().padStart(2,'0');
+    const sec = (state.timeLeft % 60).toString().padStart(2,'0');
+    const el = document.getElementById('timer-display');
+    el.textContent = `${min}:${sec}`;
+    el.className = 'timer-display' + (state.timeLeft <= 20 ? ' danger' : '');
+    if (state.timeLeft <= 0) {
+      clearInterval(state.timerInterval);
+      timeUp();
+    }
+  }, 1000);
+}
+
+function timeUp() {
+  showToast('⏱ TIEMPO AGOTADO');
+  state.streak = 0;
+  updateHUD();
+  endMission(false);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LIVES
+// ═══════════════════════════════════════════════════════════════
+function renderLives() {
+  const el = document.getElementById('lives-display');
+  el.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const span = document.createElement('span');
+    span.className = 'life' + (i >= state.lives ? ' lost' : '');
+    span.textContent = '💙';
+    el.appendChild(span);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// QUESTION RENDER
+// ═══════════════════════════════════════════════════════════════
+function renderQuestion() {
+  const m = MISSIONS[state.currentMission];
+  const q = m.questions[state.currentQuestion];
+  const total = m.questions.length;
+
+  document.getElementById('q-progress').textContent = `PREGUNTA ${state.currentQuestion + 1} DE ${total}`;
+  document.getElementById('q-text').innerHTML = q.text;
+
+  const grid = document.getElementById('answers-grid');
+  grid.innerHTML = '';
+  const letters = ['A', 'B', 'C', 'D'];
+
+  q.answers.forEach((ans, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'answer-btn';
+    btn.setAttribute('data-letter', letters[i]);
+    btn.setAttribute('data-idx', i);
+    btn.innerHTML = ans;
+    btn.onclick = () => selectAnswer(i);
+    grid.appendChild(btn);
+  });
+
+  const fp = document.getElementById('feedback-panel');
+  fp.style.display = 'none';
+  fp.className = 'feedback-panel';
+
+  document.getElementById('btn-next').style.display = 'none';
+  document.getElementById('game-terminal').innerHTML = '> SELECCIONA LA RESPUESTA CORRECTA<span class="cursor">_</span>';
+  state.answered = false;
+}
+
+function selectAnswer(idx) {
+  if (state.answered) return;
+  state.answered = true;
+
+  const m = MISSIONS[state.currentMission];
+  const q = m.questions[state.currentQuestion];
+  const buttons = document.querySelectorAll('.answer-btn');
+  buttons.forEach(b => b.disabled = true);
+
+  const isCorrect = idx === q.correct;
+  buttons[idx].classList.add(isCorrect ? 'correct' : 'wrong');
+  if (!isCorrect) buttons[q.correct].classList.add('correct');
+
+  const fp = document.getElementById('feedback-panel');
+  const ft = document.getElementById('feedback-title');
+  const fb = document.getElementById('feedback-body');
+
+  if (isCorrect) {
+    state.correct++;
+    state.streak++;
+    const bonusXP = state.streak >= 3 ? 20 : 0;
+    const baseXP = Math.floor(m.xpBase / m.questions.length);
+    state.missionXpEarned += baseXP + bonusXP;
+
+    fp.className = 'feedback-panel correct';
+    ft.innerHTML = '✔ RESPUESTA CORRECTA';
+    fb.textContent = q.feedback;
+
+    if (state.streak >= 3) {
+      showCombo(`🔥 RACHA x${state.streak}`);
+    }
+
+    spawnParticles(window.event);
+  } else {
+    state.lives--;
+    state.streak = 0;
+    renderLives();
+
+    fp.className = 'feedback-panel wrong';
+    ft.innerHTML = '✘ RESPUESTA INCORRECTA';
+    fb.textContent = q.wrongFeedback;
+  }
+
+  fp.style.display = 'block';
+  updateHUD();
+
+  // Check lives
+  if (state.lives <= 0) {
+    clearInterval(state.timerInterval);
+    setTimeout(() => endMission(false), 1800);
+    return;
+  }
+
+  document.getElementById('btn-next').style.display = 'inline-block';
+  document.getElementById('game-terminal').innerHTML = '> PRESIONA SIGUIENTE PARA CONTINUAR<span class="cursor">_</span>';
+}
+
+function nextQuestion() {
+  state.currentQuestion++;
+  const m = MISSIONS[state.currentMission];
+  if (state.currentQuestion >= m.questions.length) {
+    clearInterval(state.timerInterval);
+    endMission(true);
+  } else {
+    renderQuestion();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MISSION END
+// ═══════════════════════════════════════════════════════════════
+function endMission(completed) {
+  const m = MISSIONS[state.currentMission];
+  const elapsed = Math.floor((Date.now() - state.missionStartTime) / 1000);
+  const won = completed && state.lives > 0;
+
+  if (won && !state.missionsCompleted.includes(state.currentMission)) {
+    state.missionsCompleted.push(state.currentMission);
+  }
+
+  gainXP(won ? state.missionXpEarned : Math.floor(state.missionXpEarned * 0.3));
+  updateHUD();
+
+  // Stars
+  const stars = won
+    ? (state.correct === m.questions.length && state.lives === 3 ? 3 : state.correct >= 2 ? 2 : 1)
+    : 0;
+
+  document.getElementById('result-title').textContent = won ? 'MISIÓN COMPLETADA' : 'MISIÓN FALLIDA';
+  document.getElementById('result-title').className = 'result-title ' + (won ? 'win' : 'fail');
+  document.getElementById('result-sub').textContent = won
+    ? (['EXCELENTE TRABAJO, PROGRAMADOR', 'REGISTRO PERFECTO', 'PIPELINE EJECUTADO'][stars - 1])
+    : 'REINICIA Y VUELVE A INTENTARLO';
+
+  document.getElementById('stat-correct').textContent = `${state.correct}/${m.questions.length}`;
+  document.getElementById('stat-time').textContent = `${elapsed}s`;
+  document.getElementById('stat-xp').textContent = `+${won ? state.missionXpEarned : Math.floor(state.missionXpEarned * 0.3)}`;
+
+  // Animate stars
+  for (let i = 1; i <= 3; i++) {
+    const s = document.getElementById(`star-${i}`);
+    s.className = 'star';
+    setTimeout(() => { if (i <= stars) s.classList.add('lit'); }, i * 300);
+  }
+
+  // Next button
+  const nextId = state.currentMission + 1;
+  const btnContinue = document.getElementById('btn-continue');
+  if (won && nextId < MISSIONS.length) {
+    btnContinue.textContent = 'SIGUIENTE MISIÓN ▸';
+    btnContinue.style.display = 'inline-block';
+    btnContinue.onclick = () => startMission(nextId);
+  } else if (won && state.missionsCompleted.length === MISSIONS.length) {
+    btnContinue.textContent = '🏆 VER RESULTADOS FINALES ▸';
+    btnContinue.style.display = 'inline-block';
+    btnContinue.onclick = showFinish;
+  } else {
+    btnContinue.style.display = won ? 'none' : 'inline-block';
+    btnContinue.textContent = '↺ REINTENTAR';
+    btnContinue.onclick = () => startMission(state.currentMission);
+  }
+
+  show('screen-result');
+}
+
+function continueNext() {}
+
+function abortMission() {
+  clearInterval(state.timerInterval);
+  state.streak = 0;
+  updateHUD();
+  showMap();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FINISH SCREEN
+// ═══════════════════════════════════════════════════════════════
+function showFinish() {
+  document.getElementById('final-score').textContent = state.xp;
+
+  const achievements = [];
+  if (state.xp >= 500) achievements.push({ icon: '🏆', text: 'MAESTRO DEL ENSAMBLADOR — 500+ XP totales' });
+  if (state.streak >= 3) achievements.push({ icon: '🔥', text: 'CADENA DE FUEGO — Racha de 3+ correctas' });
+  achievements.push({ icon: '🎓', text: 'GRADUADO — Las 4 misiones completadas' });
+  achievements.push({ icon: '⚙️', text: 'ARQUITECTO — Dominaste direccionamiento indirecto' });
+  achievements.push({ icon: '📐', text: 'CALCULADOR — Resolviste la ecuación con IMUL/DIV/MOD' });
+
+  const list = document.getElementById('achievement-list');
+  list.innerHTML = achievements.map((a, i) =>
+    `<div class="achievement" id="ach-${i}">
+      <span class="ach-icon">${a.icon}</span>
+      <span class="ach-text">${a.text}</span>
+    </div>`
+  ).join('');
+
+  show('screen-finish');
+
+  achievements.forEach((_, i) => {
+    setTimeout(() => {
+      const el = document.getElementById(`ach-${i}`);
+      if (el) el.classList.add('show');
+    }, 400 + i * 250);
+  });
+}
+
+function resetGame() {
+  clearInterval(state.timerInterval);
+  state = {
+    xp: 0, level: 1, streak: 0,
+    missionsCompleted: [],
+    currentMission: null, currentQuestion: 0,
+    lives: 3, correct: 0,
+    timerInterval: null, timeLeft: 120,
+    answered: false, missionXpEarned: 0, missionStartTime: 0
+  };
+  updateHUD();
+  showMap();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FX
+// ═══════════════════════════════════════════════════════════════
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function showCombo(msg) {
+  const el = document.getElementById('combo-flash');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1200);
+}
+
+function spawnParticles(e) {
+  if (!e) return;
+  const x = e.clientX || window.innerWidth / 2;
+  const y = e.clientY || window.innerHeight / 2;
+  for (let i = 0; i < 8; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = (x + (Math.random() - 0.5) * 60) + 'px';
+    p.style.top = (y + (Math.random() - 0.5) * 40) + 'px';
+    p.style.background = Math.random() > 0.5 ? 'var(--green)' : 'var(--amber)';
+    p.style.animationDelay = (Math.random() * 0.3) + 's';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 3000);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+updateHUD();
+showMap();
+</script>
+</body>
+</html>
